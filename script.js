@@ -3,41 +3,113 @@ document.addEventListener('DOMContentLoaded', () => {
   const parseButton = document.getElementById('parse-wordle');
   const possibleCount = document.getElementById('possible-count');
   const hintsSection = document.getElementById('top-hints');
+  const statusMsg = document.getElementById('status-msg');
   let currentRow = 0;
   let topHints = [];
 
-  async function getHint(wordScores) {
-    if (!wordScores || wordScores.length === 0) {
-      alert('No words to analyze. Please parse the Wordle board first.');
-      parseButton.disabled = false;
-      parseButton.textContent = 'Get Hint';
-      possibleCount.textContent = '';
-      return;
-    }
+  const API_BASE = 'https://yianhe.pythonanywhere.com/get-hint-multi';
+  const API_TIMEOUT_MS = 10000;
 
-    const rawQuery = wordScores.join('-');
-    
-    try {
-      // const response = await fetch(`https://yianhe.pythonanywhere.com/get-hint/${rawQuery}`);
-      const response = await fetch(`https://yianhe.pythonanywhere.com/get-hint-multi/${rawQuery}`);
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
+  // Tile selectors in priority order — first match wins.
+  // The NYT class name has changed historically; try multiple patterns.
+  const TILE_SELECTORS = [
+    '[class^="Tile-module_tile"]',
+    '[class*="Tile-module_tile"]',
+    '[data-testid="tile"]',
+  ];
+
+  function showStatus(msg, isError = false) {
+    statusMsg.textContent = msg;
+    statusMsg.className = 'status-msg' + (isError ? ' status-error' : ' status-info');
+  }
+
+  function clearStatus() {
+    statusMsg.textContent = '';
+    statusMsg.className = 'status-msg';
+  }
+
+  function resetButton() {
+    parseButton.disabled = false;
+    parseButton.textContent = 'Get Hint';
+  }
+
+  function clearBoard() {
+    Array.from(board.children).forEach(row => {
+      Array.from(row.children).forEach(cell => {
+        cell.textContent = '';
+        cell.style.backgroundColor = '';
+        cell.style.color = 'black';
+        cell.onclick = null;
+        cell.title = '';
+        cell.style.cursor = 'default';
+      });
+    });
+    currentRow = 0;
+  }
+
+  function renderWord(rowIndex, word, scoreStr, isHint) {
+    const row = board.children[rowIndex];
+    if (!row) return;
+    for (let i = 0; i < 5; i++) {
+      const cell = row.children[i];
+      cell.textContent = word[i].toUpperCase();
+      if (isHint) {
+        cell.style.backgroundColor = '';
+        cell.style.color = 'black';
+        cell.style.cursor = 'pointer';
+        cell.title = 'Click to copy word';
+        cell.onclick = () => copyToClipboard(word, cell);
+      } else {
+        switch (scoreStr[i]) {
+          case '2':
+            cell.style.backgroundColor = '#6aaa64';
+            cell.style.color = 'white';
+            break;
+          case '1':
+            cell.style.backgroundColor = '#c9b458';
+            cell.style.color = 'white';
+            break;
+          default:
+            cell.style.backgroundColor = '#787c7e';
+            cell.style.color = 'white';
+        }
+        cell.onclick = null;
+        cell.style.cursor = 'default';
+        cell.title = '';
       }
-      
+    }
+  }
+
+  function copyToClipboard(word, cell) {
+    navigator.clipboard.writeText(word.toUpperCase()).then(() => {
+      const original = cell.title;
+      cell.title = 'Copied!';
+      setTimeout(() => { cell.title = original; }, 1500);
+    }).catch(() => {});
+  }
+
+  async function getHint(wordScores) {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
+
+    try {
+      const rawQuery = wordScores.join('-');
+      const response = await fetch(`${API_BASE}/${rawQuery}`, { signal: controller.signal });
+      clearTimeout(timeoutId);
+
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+
       const data = await response.json();
-      const hintWord = data.hint;
-      
-      // Store top hints but don't show them yet
       topHints = data.top_hints || [];
-      
-      // Update possible words count and make it clickable if we have top hints
+
       if (data.possible_choices !== undefined) {
         possibleCount.innerHTML = `Possible Guesses<br>Left: ${data.possible_choices}`;
         if (topHints.length > 0) {
           possibleCount.style.cursor = 'pointer';
           possibleCount.title = 'Click to see top suggestions';
           possibleCount.onclick = showTopHints;
-          // Hide hints section when updating possible count
           hintsSection.textContent = '';
           hintsSection.classList.remove('show');
         } else {
@@ -46,39 +118,38 @@ document.addEventListener('DOMContentLoaded', () => {
           possibleCount.title = '';
         }
       }
-      
+
+      const hintWord = data.hint;
       if (!hintWord) {
-        alert('No hint available');
-        parseButton.disabled = false;
-        parseButton.textContent = 'Get Hint';
+        showStatus('No hint available from the solver.', true);
+        resetButton();
         return;
       }
 
-      // Display the hint word in the next row
-      const row = board.children[currentRow];
-      if (row) {
-        for (let i = 0; i < 5; i++) {
-          const cell = row.children[i];
-          cell.textContent = hintWord[i].toUpperCase();
-          cell.style.backgroundColor = ''; // Reset background color for hint
-        }
-        currentRow++;
+      if (currentRow >= 6) {
+        showStatus('Board is full — refresh the Wordle page and try again.', true);
+        resetButton();
+        return;
       }
-      
-      // Re-enable button after hint is displayed
-      parseButton.disabled = false;
-      parseButton.textContent = 'Get Hint';
+
+      renderWord(currentRow, hintWord, null, true);
+      currentRow++;
+      clearStatus();
 
     } catch (error) {
-      console.error('Error fetching hint:', error);
-      alert('Failed to get hint. Please try again.');
-      parseButton.disabled = false;
-      parseButton.textContent = 'Get Hint';
+      clearTimeout(timeoutId);
+      if (error.name === 'AbortError') {
+        showStatus('Request timed out. Check your connection and try again.', true);
+      } else {
+        showStatus('Failed to get hint. Please try again.', true);
+      }
       possibleCount.textContent = '';
       possibleCount.onclick = null;
       possibleCount.style.cursor = 'default';
       possibleCount.title = '';
       clearTopHints();
+    } finally {
+      resetButton();
     }
   }
 
@@ -88,20 +159,18 @@ document.addEventListener('DOMContentLoaded', () => {
       hintsSection.classList.remove('show');
       return;
     }
-    
-    // Toggle hints visibility
+
     if (hintsSection.classList.contains('show')) {
       hintsSection.textContent = '';
       hintsSection.classList.remove('show');
       return;
     }
-    
-    // Take only top 5 hints
+
     const topFiveHints = topHints.slice(0, 5);
     const hintsText = topFiveHints
       .map((hint, index) => `${index + 1}. ${hint.toUpperCase()}`)
       .join('<br>');
-    
+
     hintsSection.innerHTML = `<strong>Top Suggestions (max 5):</strong><br>${hintsText}`;
     hintsSection.classList.add('show');
   }
@@ -113,163 +182,113 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function parseWordle() {
-    // Reset top hints when starting new parse
     clearTopHints();
+    clearStatus();
+    possibleCount.textContent = '';
     possibleCount.onclick = null;
     possibleCount.style.cursor = 'default';
     possibleCount.title = '';
+    clearBoard();
 
-    // Disable button and show loading state
     parseButton.disabled = true;
     parseButton.textContent = 'Solving...';
-    possibleCount.textContent = '';  // Clear count while loading
 
     chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
-      if (tabs.length === 0 || !tabs[0]) {
-        alert('No active tab found.');
-        parseButton.disabled = false;
-        parseButton.textContent = 'Get Hint';
+      if (!tabs.length || !tabs[0]) {
+        showStatus('No active tab found.', true);
+        resetButton();
         return;
       }
 
       const activeTab = tabs[0];
       if (!activeTab.url) {
-        alert('Cannot access tab URL. Make sure required permissions are set in manifest.json');
-        parseButton.disabled = false;
-        parseButton.textContent = 'Get Hint';
+        showStatus('Cannot access tab URL. Check extension permissions.', true);
+        resetButton();
         return;
       }
 
-      if (activeTab.url.includes("nytimes.com/games/wordle")) {
-        chrome.scripting.executeScript({
-          target: { tabId: activeTab.id },
-          func: () => {
-            const tiles = document.querySelectorAll('[class^="Tile-module_tile"]');
-            const formattedResults = [];
-            let currentWord = '';
-            let currentScore = '';
-            let shouldContinue = true;
-            
-            tiles.forEach((tile, index) => {
-              // Skip if we've already found an incomplete row
-              if (!shouldContinue) return;
-              
-              if (index < 30) {
-                const letter = tile.textContent || '';
-                const state = tile.getAttribute('data-state') || '';
-                
-                // Check if current tile is incomplete
-                if (state === 'tbd' || state === 'empty') {
-                  shouldContinue = false;
-                  // Reset current word if it's an incomplete row
-                  currentWord = '';
-                  currentScore = '';
-                  return;
-                }
-                
-                currentWord += letter;
-                
-                // Convert state to number
-                let scoreDigit = '0';
-                if (state === 'correct') scoreDigit = '2';
-                else if (state === 'present') scoreDigit = '1';
-                currentScore += scoreDigit;
-                
-                // Every 5 letters, push the formatted result and reset
-                if ((index + 1) % 5 === 0) {
-                  if (currentWord) {
-                    formattedResults.push(`${currentWord}${currentScore}`);
-                  }
-                  currentWord = '';
-                  currentScore = '';
-                }
-              }
-            });
-            return formattedResults;
-          }
-        }, async (results) => {
-          if (chrome.runtime.lastError) {
-            console.error('Script execution failed:', chrome.runtime.lastError);
-            alert('Failed to execute script: ' + chrome.runtime.lastError.message);
-            parseButton.disabled = false;
-            parseButton.textContent = 'Get Hint';
-            return;
-          }
-
-          const wordData = results[0].result;
-          
-          // If no words found, display a random starter word
-          if (!wordData || !wordData.length) {
-            currentRow = 0;
-            const starterWords = ['TARSE','RAISE', 'ARISE'];
-            const randomWord = starterWords[Math.floor(Math.random() * starterWords.length)];
-            
-            const row = board.children[currentRow];
-            for (let i = 0; i < 5; i++) {
-              const cell = row.children[i];
-              cell.textContent = randomWord[i].toUpperCase();
-              cell.style.backgroundColor = '';
-              cell.style.color = 'black';
-            }
-            currentRow++;
-            parseButton.disabled = false;
-            parseButton.textContent = 'Get Hint';
-            possibleCount.innerHTML = 'Possible Guesses<br>Left: 2315';
-            // Make initial count clickable with all possible starter words
-            topHints = starterWords;
-            possibleCount.style.cursor = 'pointer';
-            possibleCount.title = 'Click to see recommended starter words';
-            possibleCount.onclick = showTopHints;
-            return;
-          }
-
-          // Clear existing board
-          currentRow = 0;
-          const rows = board.children;
-          
-          // Display the parsed words and colors
-          wordData.forEach((entry, rowIndex) => {
-            const word = entry.slice(0, 5);
-            const score = entry.slice(5);
-            const row = rows[rowIndex];
-            
-            for (let i = 0; i < 5; i++) {
-              const cell = row.children[i];
-              cell.textContent = word[i].toUpperCase();
-              
-              // Set colors based on score digit using Wordle's color scheme
-              switch (score[i]) {
-                case '2':
-                  cell.style.backgroundColor = '#6aaa64';  // Wordle green
-                  cell.style.color = 'white';  // Text color
-                  break;
-                case '1':
-                  cell.style.backgroundColor = '#c9b458';  // Wordle yellow
-                  cell.style.color = 'white';  // Text color
-                  break;
-                case '0':
-                  cell.style.backgroundColor = '#787c7e';  // Wordle grey
-                  cell.style.color = 'white';  // Text color
-                  break;
-                default:
-                  cell.style.backgroundColor = '';
-                  cell.style.color = 'black';  // Reset text color
-              }
-            }
-            currentRow++;
-          });
-
-          // Get and display hint after parsing
-          await getHint(wordData);
-        });
-      } else {
-        alert('Please navigate to the Wordle game on the New York Times website.');
-        parseButton.disabled = false;
-        parseButton.textContent = 'Get Hint';
+      if (!activeTab.url.includes('nytimes.com/games/wordle')) {
+        showStatus('Please open the Wordle game on the NYT website first.', true);
+        resetButton();
+        return;
       }
+
+      chrome.scripting.executeScript({
+        target: { tabId: activeTab.id },
+        func: (selectors) => {
+          let tiles = null;
+          for (const sel of selectors) {
+            const found = document.querySelectorAll(sel);
+            if (found.length > 0) { tiles = found; break; }
+          }
+          if (!tiles || tiles.length === 0) return [];
+
+          const formattedResults = [];
+          let currentWord = '';
+          let currentScore = '';
+          let shouldContinue = true;
+
+          tiles.forEach((tile, index) => {
+            if (!shouldContinue || index >= 30) return;
+
+            const letter = tile.textContent || '';
+            const state = tile.getAttribute('data-state') || '';
+
+            if (state === 'tbd' || state === 'empty') {
+              shouldContinue = false;
+              currentWord = '';
+              currentScore = '';
+              return;
+            }
+
+            currentWord += letter;
+
+            let scoreDigit = '0';
+            if (state === 'correct') scoreDigit = '2';
+            else if (state === 'present') scoreDigit = '1';
+            currentScore += scoreDigit;
+
+            if ((index + 1) % 5 === 0) {
+              if (currentWord) formattedResults.push(`${currentWord}${currentScore}`);
+              currentWord = '';
+              currentScore = '';
+            }
+          });
+          return formattedResults;
+        },
+        args: [TILE_SELECTORS],
+      }, async (results) => {
+        if (chrome.runtime.lastError) {
+          showStatus('Script error: ' + chrome.runtime.lastError.message, true);
+          resetButton();
+          return;
+        }
+
+        const wordData = results[0].result;
+
+        if (!wordData || !wordData.length) {
+          const starterWords = ['TARSE', 'RAISE', 'ARISE'];
+          const randomWord = starterWords[Math.floor(Math.random() * starterWords.length)];
+          renderWord(0, randomWord, null, true);
+          currentRow = 1;
+          possibleCount.innerHTML = 'Possible Guesses<br>Left: 2315';
+          topHints = starterWords;
+          possibleCount.style.cursor = 'pointer';
+          possibleCount.title = 'Click to see recommended starter words';
+          possibleCount.onclick = showTopHints;
+          resetButton();
+          return;
+        }
+
+        wordData.forEach((entry, rowIndex) => {
+          renderWord(rowIndex, entry.slice(0, 5), entry.slice(5), false);
+          currentRow = rowIndex + 1;
+        });
+
+        await getHint(wordData);
+      });
     });
   }
 
-  // Add click event listener to the parse button
   parseButton.addEventListener('click', parseWordle);
 });

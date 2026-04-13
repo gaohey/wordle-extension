@@ -73,6 +73,22 @@
     .hints-section.show {
       min-height: 100px;
     }
+
+    .status-msg {
+      min-height: 18px;
+      font-size: 13px;
+      margin-top: 8px;
+      text-align: center;
+      padding: 0 6px;
+    }
+
+    .status-msg.status-error {
+      color: #b03030;
+    }
+
+    .status-msg.status-info {
+      color: #555;
+    }
   </style>
 </head>
 <body>
@@ -126,6 +142,7 @@
       <div id="possible-count"></div>
       <button id="parse-wordle">Get Hint</button>
     </div>
+    <div id="status-msg" class="status-msg"></div>
     <div id="top-hints" class="hints-section"></div>
   </div>
   <script src="script.js"></script>
