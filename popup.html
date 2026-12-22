@@ -16,9 +16,9 @@
 
     #parse-wordle {
       position: absolute;
-      left: 75%;
+      left: 72.5%;
       transform: translateX(-50%);
-      margin-top: 0;
+      margin-top: 20px;
       padding: 10px 20px;
       font-size: 16px;
       background-color: #538d4e;
@@ -44,13 +44,56 @@
       cursor: not-allowed;
     }
 
+    #share-button {
+      position: absolute;
+      left: 50%;
+      transform: translateX(-50%);
+      margin-top: 20px;
+      width: 36px;
+      height: 36px;
+      padding: 0;
+      font-size: 16px;
+      background-color: transparent;
+      color: #538d4e;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+      transition: opacity 0.3s;
+      background-image: url('icons/share.png');
+      background-size: 20px;
+      background-position: center;
+      background-repeat: no-repeat;
+      text-indent: -9999px;
+      opacity: 0.9;
+    }
+
+    #share-button::after {
+      content: none;
+    }
+
+    #share-button:hover {
+      opacity: 1;
+      background-color: transparent;
+    }
+
+    #share-button:active {
+      transform: translateX(-50%) scale(0.98);
+      background-color: transparent;
+    }
+
+    #share-button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+      background-color: transparent;
+    }
+
     #possible-count {
       font-size: 14px;
       color: #666;
       flex: 0 0 auto;
       text-align: center;
       line-height: 1.2;
-      margin-left: 10px;
+      margin-left: 15px;
       transition: text-decoration 0.3s, color 0.3s;
     }
 
@@ -73,6 +116,50 @@
     .hints-section.show {
       min-height: 100px;
     }
+
+    .notification {
+      position: absolute;
+      bottom: 45px;
+      left: 50%;
+      transform: translateX(-50%);
+      background-color: rgba(0, 0, 0, 0.8);
+      color: white;
+      padding: 8px 16px;
+      border-radius: 4px;
+      font-size: 14px;
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity 0.3s, visibility 0.3s;
+      z-index: 1000;
+    }
+
+    .notification.show {
+      opacity: 1;
+      visibility: visible;
+    }
+
+    .row {
+      display: flex;
+      align-items: center;
+      position: relative;
+      margin-bottom: 5px;
+    }
+
+    .progress-number {
+      position: absolute;
+      left: 100%;
+      margin-left: 6px;
+      color: #666;
+      font-size: 14px;
+      min-width: 40px;
+      white-space: nowrap;
+    }
+
+    #board {
+      padding-right: 40px;
+      padding-left: 15px;
+      margin: 0 auto;
+    }
   </style>
 </head>
 <body>
@@ -85,6 +172,7 @@
         <div></div>
         <div></div>
         <div></div>
+        <span class="progress-number">()</span>
       </div>
       <div class="row">
         <div></div>
@@ -92,6 +180,7 @@
         <div></div>
         <div></div>
         <div></div>
+        <span class="progress-number">()</span>
       </div>
       <div class="row">
         <div></div>
@@ -99,6 +188,7 @@
         <div></div>
         <div></div>
         <div></div>
+        <span class="progress-number">()</span>
       </div>
       <div class="row">
         <div></div>
@@ -106,6 +196,7 @@
         <div></div>
         <div></div>
         <div></div>
+        <span class="progress-number">()</span>
       </div>
       <div class="row">
         <div></div>
@@ -113,6 +204,7 @@
         <div></div>
         <div></div>
         <div></div>
+        <span class="progress-number">()</span>
       </div>
       <div class="row">
         <div></div>
@@ -120,12 +212,15 @@
         <div></div>
         <div></div>
         <div></div>
+        <span class="progress-number">()</span>
       </div>
     </div>
     <div class="button-row">
       <div id="possible-count"></div>
+      <button id="share-button">Share</button>
       <button id="parse-wordle">Get Hint</button>
     </div>
+    <div id="notification" class="notification">Copied to clipboard!</div>
     <div id="top-hints" class="hints-section"></div>
   </div>
   <script src="script.js"></script>

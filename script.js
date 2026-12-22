@@ -1,6 +1,7 @@
 document.addEventListener('DOMContentLoaded', () => {
   const board = document.getElementById('board');
   const parseButton = document.getElementById('parse-wordle');
+  const shareButton = document.getElementById('share-button');
   const possibleCount = document.getElementById('possible-count');
   const hintsSection = document.getElementById('top-hints');
   let currentRow = 0;
@@ -29,6 +30,18 @@ document.addEventListener('DOMContentLoaded', () => {
       
       // Store top hints but don't show them yet
       topHints = data.top_hints || [];
+      
+      // Store progress tracker globally
+      window.lastProgressTracker = data.progress_tracker || [];
+      
+      // Update progress numbers in the UI
+      const rows = board.children;
+      for (let i = 0; i < currentRow; i++) {
+        const progressSpan = rows[i].querySelector('.progress-number');
+        if (progressSpan && window.lastProgressTracker[i] !== undefined) {
+          progressSpan.textContent = `(${window.lastProgressTracker[i]})`;
+        }
+      }
       
       // Update possible words count and make it clickable if we have top hints
       if (data.possible_choices !== undefined) {
@@ -269,6 +282,79 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     });
   }
+
+  // Add share functionality
+  function shareBoard() {
+    let shareText = '';
+    let stopAtRow = currentRow;  // Default to current row
+    
+    // Find the first row with all green squares
+    for (let i = 0; i < currentRow; i++) {
+      const row = board.children[i];
+      let allGreen = true;
+      
+      for (let j = 0; j < 5; j++) {
+        const backgroundColor = row.children[j].style.backgroundColor;
+        if (backgroundColor !== 'rgb(106, 170, 100)' && backgroundColor !== '#6aaa64') {
+          allGreen = false;
+          break;
+        }
+      }
+      
+      if (allGreen) {
+        stopAtRow = i + 1;  // Include the winning row
+        break;
+      }
+    }
+    
+    // Get progress tracker from the last API response
+    const progressTracker = window.lastProgressTracker || [];
+    
+    // Generate emoji grid up to stopAtRow
+    for (let i = 0; i < stopAtRow; i++) {
+      const row = board.children[i];
+      for (let j = 0; j < 5; j++) {
+        const cell = row.children[j];
+        const backgroundColor = cell.style.backgroundColor;
+        
+        if (backgroundColor === 'rgb(106, 170, 100)' || backgroundColor === '#6aaa64') {
+          shareText += '🟩';  // Green
+        } else if (backgroundColor === 'rgb(201, 180, 88)' || backgroundColor === '#c9b458') {
+          shareText += '🟨';  // Yellow
+        } else {
+          shareText += '⬜';  // Grey or Empty
+        }
+      }
+      // Add progress tracker number if available
+      if (progressTracker[i] !== undefined) {
+        shareText += ` (${progressTracker[i]})`;
+      }
+      shareText += '\n';
+    }
+
+    // Copy to clipboard
+    navigator.clipboard.writeText(shareText).then(() => {
+      const notification = document.getElementById('notification');
+      notification.classList.add('show');
+      
+      setTimeout(() => {
+        notification.classList.remove('show');
+      }, 2000);
+    }).catch(err => {
+      console.error('Failed to copy text: ', err);
+      const notification = document.getElementById('notification');
+      notification.textContent = 'Failed to copy';
+      notification.classList.add('show');
+      
+      setTimeout(() => {
+        notification.classList.remove('show');
+        notification.textContent = 'Copied to clipboard!';  // Reset text
+      }, 2000);
+    });
+  }
+
+  // Add click event listener to share button
+  shareButton.addEventListener('click', shareBoard);
 
   // Add click event listener to the parse button
   parseButton.addEventListener('click', parseWordle);

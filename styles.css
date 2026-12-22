@@ -10,7 +10,7 @@ body {
 
 #game {
   text-align: center;
-  width: 300px;
+  width: 350px;
   margin: 0 auto;
 }
 
@@ -24,7 +24,7 @@ body {
 .row {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
-  gap: 10px;
+  gap: 7.5px;
 }
 
 #board {
